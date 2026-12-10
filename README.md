@@ -42,3 +42,7 @@ Edit [config.json](config.json) and restart the app:
 ## Limitations
 
 Windows does not allow third-party desktop apps without MSIX/Store package identity to trigger native toast action buttons or delete individual notifications from the Windows Action Center. Dismissing in `notif-sidebar` hides items locally in the sidebar.
+
+## More Antigravity Tools
+
+This project is part of [agyTools](https://github.com/silidev/agyTools) — a collection of tools and plugins for Google Antigravity. Check out the full list there for more utilities.
