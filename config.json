@@ -1,0 +1,8 @@
+{
+  "width_px": 280,
+  "poll_interval_ms": 2000,
+  "hotkey": "ctrl+alt+n",
+  "start_visible": true,
+  "always_on_top": false,
+  "max_notifications": 50
+}
