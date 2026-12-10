@@ -1,10 +1,10 @@
 # notif-sidebar
 
-A lightweight, dependency-free Windows notification sidebar that docks to the right edge of your desktop as a native Windows AppBar. Maximized windows automatically resize to stay to the left of the sidebar so nothing is covered.
+Windows' built-in Action Center closes as soon as you click into another window—and even if forced to stay open, it is wide and covers maximized windows. **notif-sidebar** keeps your Windows notifications visible in a narrow, drag-resizable sidebar on the right edge of the screen while docking as a native Windows AppBar so maximized windows automatically shrink around it and nothing gets covered.
 
 ## Requirements
 
-- Windows 10 or Windows 11
+- Windows 10 or Windows 11 (tested on Windows 10 Pro 22H2, build 19045, with Python 3.11.9)
 - Python 3.10+ (standard library only, no `pip install` needed)
 
 ## Usage
