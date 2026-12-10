@@ -6,6 +6,7 @@ import tkinter as tk
 import webbrowser
 from collections.abc import Callable
 
+from notif_sidebar.config import MAX_WIDTH_PX, MIN_WIDTH_PX
 from notif_sidebar.wpn_reader import NotificationItem
 
 _BG = "#1c1c1c"
@@ -68,35 +69,54 @@ class SidebarUI:
         on_dismiss: Callable[[int], None],
         on_dismiss_all: Callable[[], None],
         on_hide: Callable[[], None],
+        on_resize_preview: Callable[[int], None],
+        on_resize_commit: Callable[[int], None],
     ) -> None:
         self._root = root
         self._width_px = width_px
         self._on_dismiss = on_dismiss
+        self._on_resize_preview = on_resize_preview
+        self._on_resize_commit = on_resize_commit
+        self._drag_start_x = 0
+        self._drag_start_width = width_px
+        self._drag_current_width = width_px
         self._last_snapshot: tuple[tuple[int, str, str, str], ...] | None = None
 
         root.configure(bg=_BG)
         root.overrideredirect(True)
 
-        header = tk.Frame(root, bg=_BG, padx=10, pady=8)
+        self._grip = tk.Frame(root, bg="#2e2e2e", width=4, cursor="sb_h_double_arrow")
+        self._grip.pack(side=tk.LEFT, fill=tk.Y)
+        self._grip.pack_propagate(False)
+        self._grip.bind("<Enter>", lambda _e: self._grip.configure(bg=_ACCENT))
+        self._grip.bind("<Leave>", lambda _e: self._grip.configure(bg="#2e2e2e"))
+        self._grip.bind("<ButtonPress-1>", self._on_drag_start)
+        self._grip.bind("<B1-Motion>", self._on_drag_motion)
+        self._grip.bind("<ButtonRelease-1>", self._on_drag_end)
+
+        content = tk.Frame(root, bg=_BG)
+        content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        header = tk.Frame(content, bg=_BG, padx=6, pady=6)
         header.pack(fill=tk.X)
 
-        self._title_var = tk.StringVar(value="Notifications (0)")
+        self._title_var = tk.StringVar(value="Notifs (0)")
         tk.Label(
             header,
             textvariable=self._title_var,
             bg=_BG,
             fg=_TEXT,
-            font=(_FONT, 10, "bold"),
+            font=(_FONT, 9, "bold"),
             anchor="w",
         ).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        self._make_header_btn(header, "×", "Hide sidebar", on_hide).pack(side=tk.RIGHT, padx=(4, 0))
-        self._make_header_btn(header, "Clear", "Dismiss all locally", on_dismiss_all).pack(side=tk.RIGHT, padx=(4, 0))
+        self._make_header_btn(header, "×", "Hide sidebar", on_hide).pack(side=tk.RIGHT, padx=(2, 0))
+        self._make_header_btn(header, "⌫", "Dismiss all locally", on_dismiss_all).pack(side=tk.RIGHT, padx=(2, 0))
         self._make_header_btn(header, "↻", "Refresh notifications", on_refresh).pack(side=tk.RIGHT)
 
-        tk.Frame(root, bg=_CARD_BORDER, height=1).pack(fill=tk.X)
+        tk.Frame(content, bg=_CARD_BORDER, height=1).pack(fill=tk.X)
 
-        container = tk.Frame(root, bg=_BG)
+        container = tk.Frame(content, bg=_BG)
         container.pack(fill=tk.BOTH, expand=True)
 
         self._canvas = tk.Canvas(container, bg=_BG, highlightthickness=0, borderwidth=0)
@@ -125,12 +145,34 @@ class SidebarUI:
             activeforeground=_TEXT,
             relief=tk.FLAT,
             font=(_FONT, 8),
-            padx=6,
-            pady=2,
+            padx=3,
+            pady=1,
             cursor="hand2",
         )
         _Tooltip(btn, tooltip)
         return btn
+
+    def _on_drag_start(self, event: tk.Event[tk.Misc]) -> None:
+        self._drag_start_x = int(event.x_root)
+        self._drag_start_width = self._width_px
+        self._drag_current_width = self._width_px
+
+    def _on_drag_motion(self, event: tk.Event[tk.Misc]) -> None:
+        delta = self._drag_start_x - int(event.x_root)
+        new_w = max(MIN_WIDTH_PX, min(MAX_WIDTH_PX, self._drag_start_width + delta))
+        if new_w != self._drag_current_width:
+            self._drag_current_width = new_w
+            self._on_resize_preview(new_w)
+
+    def _on_drag_end(self, _event: tk.Event[tk.Misc]) -> None:
+        if self._drag_current_width != self._width_px:
+            self.set_width(self._drag_current_width)
+            self._on_resize_commit(self._drag_current_width)
+
+    def set_width(self, width_px: int) -> None:
+        """Update the stored width and force re-wrapping on next render."""
+        self._width_px = max(MIN_WIDTH_PX, min(MAX_WIDTH_PX, int(width_px)))
+        self._last_snapshot = None
 
     def _on_frame_configure(self, _event: tk.Event[tk.Misc]) -> None:
         self._canvas.configure(scrollregion=self._canvas.bbox("all"))
@@ -147,7 +189,7 @@ class SidebarUI:
         if snapshot == self._last_snapshot:
             return
         self._last_snapshot = snapshot
-        self._title_var.set(f"Notifications ({len(items)})")
+        self._title_var.set(f"Notifs ({len(items)})")
 
         for child in self._list_frame.winfo_children():
             child.destroy()
@@ -155,15 +197,15 @@ class SidebarUI:
         if not items:
             tk.Label(
                 self._list_frame,
-                text="No active notifications",
+                text="No notifications",
                 bg=_BG,
                 fg=_MUTED,
-                font=(_FONT, 9),
-                pady=24,
+                font=(_FONT, 8),
+                pady=20,
             ).pack(fill=tk.X)
             return
 
-        wrap_len = max(140, self._width_px - 52)
+        wrap_len = max(70, self._width_px - 34)
         for item in items:
             self._build_card(item, wrap_len)
 
@@ -173,10 +215,10 @@ class SidebarUI:
             bg=_CARD_BG,
             highlightbackground=_CARD_BORDER,
             highlightthickness=1,
-            padx=8,
-            pady=6,
+            padx=4,
+            pady=4,
         )
-        card.pack(fill=tk.X, padx=8, pady=(6, 0))
+        card.pack(fill=tk.X, padx=4, pady=(4, 0))
 
         top = tk.Frame(card, bg=_CARD_BG)
         top.pack(fill=tk.X)

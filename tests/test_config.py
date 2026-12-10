@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from notif_sidebar.config import (
+    MIN_WIDTH_PX,
     MOD_ALT,
     MOD_CONTROL,
     MOD_NOREPEAT,
@@ -15,6 +16,7 @@ from notif_sidebar.config import (
     SidebarConfig,
     load_config,
     parse_hotkey,
+    save_width,
 )
 
 
@@ -50,12 +52,21 @@ class TestConfig(unittest.TestCase):
                 encoding="utf-8",
             )
             cfg = load_config(p)
-            self.assertEqual(cfg.width_px, 180)
+            self.assertEqual(cfg.width_px, MIN_WIDTH_PX)
             self.assertEqual(cfg.poll_interval_ms, 500)
             self.assertEqual(cfg.hotkey, "ctrl+shift+k")
             self.assertFalse(cfg.start_visible)
             self.assertTrue(cfg.always_on_top)
             self.assertEqual(cfg.max_notifications, 200)
+
+    def test_save_width_persists_and_clamps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "config.json"
+            p.write_text(json.dumps({"width_px": 140, "hotkey": "ctrl+alt+n"}), encoding="utf-8")
+            save_width(p, 50)
+            cfg = load_config(p)
+            self.assertEqual(cfg.width_px, MIN_WIDTH_PX)
+            self.assertEqual(cfg.hotkey, "ctrl+alt+n")
 
     def test_parse_hotkey_ctrl_alt_n(self) -> None:
         mods, vk = parse_hotkey("ctrl+alt+n")

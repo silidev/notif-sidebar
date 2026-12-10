@@ -24,6 +24,7 @@ pythonw run.pyw
 ## Controls
 
 - **Toggle visibility:** Left-click the tray icon or press `Ctrl+Alt+N` (configurable). When hidden, the full desktop work area is restored immediately.
+- **Resize:** Drag the left edge of the sidebar (`100–600 px`); the width is saved automatically to `config.json`.
 - **Tray menu (right-click):** Show/Hide Sidebar, Refresh, Dismiss All (Local), Open `config.json`, Quit.
 - **Per notification:** Click `×` to dismiss locally, `Copy` to copy the text, or `Open link` if a URL is detected.
 
@@ -31,7 +32,7 @@ pythonw run.pyw
 
 Edit [config.json](config.json) and restart the app:
 
-- `width_px`: Sidebar width in pixels (default `280`, range `180`–`600`).
+- `width_px`: Sidebar width in pixels (default `140`, range `100`–`600`).
 - `poll_interval_ms`: Refresh interval in milliseconds (default `2000`).
 - `hotkey`: Global toggle shortcut (default `"ctrl+alt+n"`).
 - `start_visible`: Whether the sidebar docks immediately on launch (`true` / `false`).

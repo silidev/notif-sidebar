@@ -1,5 +1,5 @@
 {
-  "width_px": 280,
+  "width_px": 140,
   "poll_interval_ms": 2000,
   "hotkey": "ctrl+alt+n",
   "start_visible": true,

@@ -96,6 +96,7 @@ class DesktopAppBar:
     def __init__(self) -> None:
         self._hwnd: int = 0
         self._registered: bool = False
+        self._last_rect: tuple[int, int, int, int] | None = None
         atexit.register(self.unregister)
 
     @property
@@ -134,8 +135,18 @@ class DesktopAppBar:
         y = int(abd.rc.top)
         w = max(1, int(abd.rc.right - abd.rc.left))
         h = max(1, int(abd.rc.bottom - abd.rc.top))
+        self._last_rect = (int(abd.rc.left), int(abd.rc.top), int(abd.rc.right), int(abd.rc.bottom))
         _user32.MoveWindow(hwnd, x, y, w, h, True)
         return x, y, w, h
+
+    def preview_width(self, hwnd: int, width_px: int) -> None:
+        """Resize the window smoothly during drag without spamming ABM_SETPOS."""
+        if self._last_rect is None:
+            return
+        _left, top, right, bottom = self._last_rect
+        w = max(1, int(width_px))
+        x = max(0, right - w)
+        _user32.MoveWindow(hwnd, x, top, w, max(1, bottom - top), True)
 
     def unregister(self) -> None:
         """Unregister the AppBar so Windows restores the full desktop work area."""

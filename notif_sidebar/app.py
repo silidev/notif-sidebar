@@ -6,7 +6,7 @@ import os
 import tkinter as tk
 from pathlib import Path
 
-from notif_sidebar.config import SidebarConfig, load_config, parse_hotkey
+from notif_sidebar.config import SidebarConfig, load_config, parse_hotkey, save_width
 from notif_sidebar.ui import SidebarUI
 from notif_sidebar.win32_appbar import (
     DesktopAppBar,
@@ -34,6 +34,7 @@ class NotificationSidebarApp:
         self._dismissed = DismissedStore(base_dir / "dismissed.json")
         self._appbar = DesktopAppBar()
         self._visible = self._config.start_visible
+        self._width_px = self._config.width_px
         self._current_items: list[NotificationItem] = []
 
         enable_dpi_awareness()
@@ -44,11 +45,13 @@ class NotificationSidebarApp:
 
         self._ui = SidebarUI(
             root=self._root,
-            width_px=self._config.width_px,
+            width_px=self._width_px,
             on_refresh=self.refresh_now,
             on_dismiss=self.dismiss_one,
             on_dismiss_all=self.dismiss_all,
             on_hide=self.hide,
+            on_resize_preview=self._on_resize_preview,
+            on_resize_commit=self._on_resize_commit,
         )
 
         self._root.update_idletasks()
@@ -56,7 +59,7 @@ class NotificationSidebarApp:
         configure_tool_window(self._hwnd)
 
         if self._visible:
-            self._appbar.register(self._hwnd, self._config.width_px)
+            self._appbar.register(self._hwnd, self._width_px)
         else:
             self._root.withdraw()
 
@@ -111,6 +114,17 @@ class NotificationSidebarApp:
         self._dismissed.dismiss_many([item.notif_id for item in self._current_items])
         self.refresh_now()
 
+    def _on_resize_preview(self, width_px: int) -> None:
+        if self._visible:
+            self._appbar.preview_width(self._hwnd, width_px)
+
+    def _on_resize_commit(self, width_px: int) -> None:
+        self._width_px = width_px
+        if self._visible:
+            self._appbar.register(self._hwnd, width_px)
+        save_width(self._config_path, width_px)
+        self.refresh_now()
+
     def show(self) -> None:
         """Show the sidebar and reserve desktop space via AppBar."""
         if self._visible:
@@ -119,7 +133,7 @@ class NotificationSidebarApp:
         self._root.update_idletasks()
         self._hwnd = get_top_level_hwnd(self._root.winfo_id())
         configure_tool_window(self._hwnd)
-        self._appbar.register(self._hwnd, self._config.width_px)
+        self._appbar.register(self._hwnd, self._width_px)
         self._visible = True
         self.refresh_now()
 
