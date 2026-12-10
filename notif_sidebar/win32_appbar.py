@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import atexit
 import ctypes
+import time
 from ctypes import wintypes
+from pathlib import Path
 
 _ABM_NEW = 0x00000000
 _ABM_REMOVE = 0x00000001
@@ -16,6 +18,7 @@ _SM_CXSCREEN = 0
 _SM_CYSCREEN = 1
 
 _GWL_EXSTYLE = -20
+_WM_CLOSE = 0x0010
 _WS_EX_TOOLWINDOW = 0x00000080
 _WS_EX_APPWINDOW = 0x00040000
 _DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_ssize_t(-4)
@@ -60,6 +63,12 @@ _user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 _user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
 _user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
 
+_user32.IsWindow.argtypes = [wintypes.HWND]
+_user32.IsWindow.restype = wintypes.BOOL
+
+_user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+_user32.PostMessageW.restype = wintypes.BOOL
+
 
 def enable_dpi_awareness() -> None:
     """Enable per-monitor DPI awareness before creating any Tkinter window."""
@@ -90,13 +99,48 @@ def configure_tool_window(hwnd: int) -> None:
     _user32.SetWindowLongPtrW(hwnd, _GWL_EXSTYLE, new_style)
 
 
+def remove_appbar_hwnd(hwnd: int) -> None:
+    """Send ABM_REMOVE for any HWND to clear an orphaned AppBar reservation."""
+    if not hwnd:
+        return
+    abd = _APPBARDATA()
+    abd.cbSize = ctypes.sizeof(_APPBARDATA)
+    abd.hWnd = hwnd
+    _shell32.SHAppBarMessage(_ABM_REMOVE, ctypes.byref(abd))
+
+
+def cleanup_previous_instance(state_path: Path) -> None:
+    """Close a previous running instance or remove its orphaned AppBar slot."""
+    if not state_path.is_file():
+        return
+    try:
+        prev_hwnd = int(state_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        prev_hwnd = 0
+
+    if prev_hwnd:
+        if _user32.IsWindow(prev_hwnd):
+            _user32.PostMessageW(prev_hwnd, _WM_CLOSE, 0, 0)
+            for _ in range(15):
+                time.sleep(0.1)
+                if not _user32.IsWindow(prev_hwnd):
+                    break
+        remove_appbar_hwnd(prev_hwnd)
+
+    try:
+        state_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 class DesktopAppBar:
     """Manages a right-edge Win32 AppBar registration for a window."""
 
-    def __init__(self) -> None:
+    def __init__(self, state_path: Path | None = None) -> None:
         self._hwnd: int = 0
         self._registered: bool = False
         self._last_rect: tuple[int, int, int, int] | None = None
+        self._state_path = state_path
         atexit.register(self.unregister)
 
     @property
@@ -137,6 +181,11 @@ class DesktopAppBar:
         h = max(1, int(abd.rc.bottom - abd.rc.top))
         self._last_rect = (int(abd.rc.left), int(abd.rc.top), int(abd.rc.right), int(abd.rc.bottom))
         _user32.MoveWindow(hwnd, x, y, w, h, True)
+        if self._state_path is not None:
+            try:
+                self._state_path.write_text(str(hwnd), encoding="utf-8")
+            except OSError:
+                pass
         return x, y, w, h
 
     def preview_width(self, hwnd: int, width_px: int) -> None:
@@ -150,10 +199,11 @@ class DesktopAppBar:
 
     def unregister(self) -> None:
         """Unregister the AppBar so Windows restores the full desktop work area."""
-        if not self._registered or not self._hwnd:
-            return
-        abd = _APPBARDATA()
-        abd.cbSize = ctypes.sizeof(_APPBARDATA)
-        abd.hWnd = self._hwnd
-        _shell32.SHAppBarMessage(_ABM_REMOVE, ctypes.byref(abd))
-        self._registered = False
+        if self._registered and self._hwnd:
+            remove_appbar_hwnd(self._hwnd)
+            self._registered = False
+        if self._state_path is not None:
+            try:
+                self._state_path.unlink(missing_ok=True)
+            except OSError:
+                pass

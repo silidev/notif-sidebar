@@ -10,6 +10,7 @@ from notif_sidebar.config import SidebarConfig, load_config, parse_hotkey, save_
 from notif_sidebar.ui import SidebarUI
 from notif_sidebar.win32_appbar import (
     DesktopAppBar,
+    cleanup_previous_instance,
     configure_tool_window,
     enable_dpi_awareness,
     get_top_level_hwnd,
@@ -32,7 +33,9 @@ class NotificationSidebarApp:
         self._config: SidebarConfig = load_config(self._config_path)
         self._db_path = default_wpn_db_path()
         self._dismissed = DismissedStore(base_dir / "dismissed.json")
-        self._appbar = DesktopAppBar()
+        state_path = base_dir / ".appbar_hwnd"
+        cleanup_previous_instance(state_path)
+        self._appbar = DesktopAppBar(state_path=state_path)
         self._visible = self._config.start_visible
         self._width_px = self._config.width_px
         self._current_items: list[NotificationItem] = []
