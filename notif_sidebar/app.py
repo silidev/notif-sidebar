@@ -71,6 +71,7 @@ class NotificationSidebarApp:
         except ValueError:
             hotkey = None
 
+        icon_path = Path(__file__).resolve().parent / "assets" / "tray.ico"
         self._tray = TrayController(
             tooltip=f"notif-sidebar ({self._config.hotkey})",
             hotkey=hotkey,
@@ -79,6 +80,7 @@ class NotificationSidebarApp:
             on_dismiss_all=lambda: self._root.after(0, self.dismiss_all),
             on_open_config=lambda: self._root.after(0, self.open_config),
             on_quit=lambda: self._root.after(0, self.quit),
+            icon_path=icon_path,
         )
         self._tray.start()
 

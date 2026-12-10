@@ -6,6 +6,7 @@ import ctypes
 import threading
 from collections.abc import Callable
 from ctypes import wintypes
+from pathlib import Path
 
 _WM_NULL = 0x0000
 _WM_DESTROY = 0x0002
@@ -27,6 +28,9 @@ _NIF_ICON = 0x00000002
 _NIF_TIP = 0x00000004
 
 _IDI_APPLICATION = 32512
+_IMAGE_ICON = 1
+_LR_LOADFROMFILE = 0x0010
+_LR_DEFAULTSIZE = 0x0040
 _MF_STRING = 0x00000000
 _MF_SEPARATOR = 0x00000800
 _TPM_RIGHTBUTTON = 0x0002
@@ -97,6 +101,13 @@ _user32.CreateWindowExW.argtypes = [
 _user32.CreateWindowExW.restype = wintypes.HWND
 _user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
 _user32.LoadIconW.restype = wintypes.HICON
+_user32.LoadImageW.argtypes = [
+    wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+    ctypes.c_int, ctypes.c_int, wintypes.UINT,
+]
+_user32.LoadImageW.restype = wintypes.HANDLE
+_user32.DestroyIcon.argtypes = [wintypes.HICON]
+_user32.DestroyIcon.restype = wintypes.BOOL
 _user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
 _user32.RegisterHotKey.restype = wintypes.BOOL
 _user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -133,6 +144,7 @@ class TrayController:
         on_dismiss_all: Callable[[], None],
         on_open_config: Callable[[], None],
         on_quit: Callable[[], None],
+        icon_path: Path | None = None,
     ) -> None:
         self._tooltip = tooltip[:127]
         self._hotkey = hotkey
@@ -141,6 +153,8 @@ class TrayController:
         self._on_dismiss_all = on_dismiss_all
         self._on_open_config = on_open_config
         self._on_quit = on_quit
+        self._icon_path = icon_path
+        self._custom_hicon: int = 0
         self._hwnd: int = 0
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._run_loop, name="TrayLoop", daemon=True)
@@ -189,7 +203,20 @@ class TrayController:
         nid = self._make_nid()
         nid.uFlags = _NIF_MESSAGE | _NIF_ICON | _NIF_TIP
         nid.uCallbackMessage = _WM_TRAYICON
-        nid.hIcon = _user32.LoadIconW(None, ctypes.cast(_IDI_APPLICATION, wintypes.LPCWSTR))
+        hicon = 0
+        if self._icon_path is not None and self._icon_path.is_file():
+            loaded = _user32.LoadImageW(
+                None,
+                str(self._icon_path),
+                _IMAGE_ICON,
+                0,
+                0,
+                _LR_LOADFROMFILE | _LR_DEFAULTSIZE,
+            )
+            if loaded:
+                hicon = int(loaded)
+                self._custom_hicon = hicon
+        nid.hIcon = hicon if hicon else _user32.LoadIconW(None, ctypes.cast(_IDI_APPLICATION, wintypes.LPCWSTR))
         nid.szTip = self._tooltip
         _shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid))
 
@@ -198,6 +225,9 @@ class TrayController:
             return
         nid = self._make_nid()
         _shell32.Shell_NotifyIconW(_NIM_DELETE, ctypes.byref(nid))
+        if self._custom_hicon:
+            _user32.DestroyIcon(self._custom_hicon)
+            self._custom_hicon = 0
 
     def _make_nid(self) -> _NOTIFYICONDATAW:
         nid = _NOTIFYICONDATAW()
