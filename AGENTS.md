@@ -1,19 +1,15 @@
 # AGENTS.md — notif-sidebar
 
-## Architecture
+## Project Constraints
+- Potentially public GitHub repo: keep all tracked files, comments, docs, and commits in English.
+- Zero third-party dependencies (Python stdlib only, no MSIX/certificates, no `.NET SDK`).
+- Notification source is intentionally read-only `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` (verified on Windows 10 Pro 22H2 build `19045.7846` without admin); `UserNotificationListener` was rejected due to MSIX/cert friction.
+- Must reserve desktop space via Win32 AppBar (`ABE_RIGHT`) so maximized windows are never covered; narrow default (`140 px`), left-edge drag-to-resize (`100–600 px`, saved to `config.json`), custom bell icon at `notif_sidebar/assets/tray.ico`.
 
-Dependency-free Python 3.10+ Windows desktop app (`tkinter` + `ctypes` + `sqlite3`):
+## Host & Win32 Quirks
+- **Never force-kill (`Stop-Process -Force`) a running instance:** skipping `ABM_REMOVE` leaves an orphaned Explorer AppBar gap on the right edge that `ABM_QUERYPOS` does not prune (recovery requires restarting `explorer.exe`). To restart cleanly, launch `run.pyw` on `WinSta0\Default` — `.appbar_hwnd` triggers `WM_CLOSE` + `ABM_REMOVE` on the prior instance automatically.
+- **Desktop isolation:** Agent shell commands run on `exebox-*` desktops and cannot see `WinSta0\Default` windows (`FindWindowW`/`EnumWindows` return empty). Launch live GUI via `L:\Dropbox\Prog\antigravity\antigravity-GUI-viewer\scripts\start-visible.ps1 -NoConsole -Wait "C:\Python311\pythonw.exe" "L:\Dropbox\Prog\antigravity\notif-sidebar\run.pyw"` (`IsDaemon: true`).
+- **Host display/runtime:** `2560x1440` (`WorkArea` bottom `1400`), `C:\Python311\python.exe` / `pythonw.exe` (no `dotnet`, no `pystray`/`PIL`/`pywin32`). `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` must run before `tk.Tk()`.
 
-- `notif_sidebar/win32_appbar.py`: Calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` before `tk.Tk()`, resolves the outer HWND via `GetParent` for `overrideredirect(True)` windows, sets `WS_EX_TOOLWINDOW` (and clears `WS_EX_APPWINDOW`), and docks on `ABE_RIGHT` via `SHAppBarMessage`. Persists the active HWND in `.appbar_hwnd` so new launches cleanly close any running instance or remove orphaned AppBar reservations (`ABM_REMOVE`).
-- `notif_sidebar/wpn_reader.py`: Reads `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` in SQLite read-only URI mode (`?mode=ro`). If SQLite raises `OperationalError` (lock/WAL contention), copies `wpndatabase.db` plus `-wal`/`-shm` to a temporary directory and queries the snapshot.
-- `notif_sidebar/win32_tray.py`: Runs a dedicated Win32 message-window thread (`Shell_NotifyIconW`, `TrackPopupMenu`, `RegisterHotKey`) and marshals callbacks to Tkinter via `root.after(0, ...)`.
-- `notif_sidebar/ui.py`: Dark-mode scrollable card list with snapshot diffing to avoid flicker.
-- `notif_sidebar/config.py`: Safe JSON config loader with bounds clamping and Win32 hotkey parser.
-
-## Testing
-
-Run unit tests without touching the live `wpndatabase.db` or GUI:
-
-```powershell
-python -m unittest discover -s tests -v
-```
+## Verification
+- Tests: `C:\Python311\python.exe -m unittest discover -s tests -v`
